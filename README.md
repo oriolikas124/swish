@@ -2,7 +2,7 @@
 
 The basketball trading card platform
 
-This is my personal portfolio version of the project from a team assignment at HAL Tokyo. I implemented the frontend based on the designer's mockups.
+This is my version of the project from a team assignment at HAL Tokyo. I implemented the frontend based on the designer's mockups.
 
 Original team repository: https://github.com/iw27-b/swish
 
