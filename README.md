@@ -1,5 +1,11 @@
 # Swish 🏀
+
 The basketball trading card platform
+
+This is my personal portfolio version of the project from a team assignment at HAL Tokyo. I implemented the frontend based on the designer's mockups.
+
+Original team repository: https://github.com/iw27-b/swish
+
 
 ## Tech Stack
 - **Next.js 15** with App Router
