@@ -1,0 +1,355 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String // Will be hashed
+  name      String?
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  emailVerified Boolean? @default(false)
+  emailVerificationToken String? @unique
+  emailVerificationTokenExpiry DateTime?
+
+  // Optional fields for future features
+  twoFactorEnabled    Boolean? @default(false)
+  // twoFactorSecret String? // For storing the 2FA secret, if we implement TOTP
+
+  // Seller specific fields
+  isSeller            Boolean? @default(false)
+  sellerVerificationStatus String? // e.g., PENDING, VERIFIED, REJECTED
+
+  // User interactions
+  // ratingsGiven Review[] @relation("RatingsGiven")
+  // ratingsReceived Review[] @relation("RatingsReceived")
+
+  // Preferences
+  languagePreference String? @default("en")
+  // notificationPreferences Json? // For complex notification settings
+
+  resetToken String? @unique
+  resetTokenExpiry DateTime?
+
+  // Extended user profile fields
+  shippingAddress Json? // Flexible JSON for address data
+  paymentMethods Json[] // Array of payment method objects
+  securityPin String? // Hashed PIN for additional security
+  phoneNumber String?
+  dateOfBirth DateTime?
+  profileImageUrl String?
+  bio String?
+
+  // Card relations
+  cards Card[]
+  collections Collection[]
+  sharedCollections CollectionShare[]
+  
+  // Social features
+  following UserFollow[] @relation("Follower")
+  followers UserFollow[] @relation("Following")
+  
+  // Favorites and tracking
+  favoriteCards CardFavorite[]
+  trackedListings CardTracking[]
+  
+  // Purchase history
+  purchases Purchase[]
+  sales Purchase[] @relation("Seller")
+
+  // Trade history
+  tradesInitiated Trade[] @relation("TradeInitiator")
+  tradesReceived Trade[] @relation("TradeRecipient")
+
+  // Shopping cart
+  cart Cart?
+
+
+}
+
+enum Role {
+  USER
+  SELLER
+  ADMIN
+}
+
+// model Review {
+//   id          String   @id @default(cuid())
+//   rating      Int
+//   comment     String?
+//   reviewer    User     @relation("RatingsGiven", fields: [reviewerId], references: [id])
+//   reviewerId  String
+//   reviewee    User     @relation("RatingsReceived", fields: [revieweeId], references: [id])
+//   revieweeId  String
+//   createdAt   DateTime @default(now())
+// } 
+
+model Card {
+  id          String        @id @default(cuid())
+  name        String
+  player      String
+  team        String
+  year        Int
+  brand       String
+  cardNumber  String
+  condition   CardCondition
+  rarity      CardRarity
+  description String?
+  imageUrl    String?
+  isForTrade  Boolean       @default(false)
+  isForSale   Boolean       @default(false)
+  price       Float?
+  ownerId     String
+  owner       User          @relation(fields: [ownerId], references: [id])
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  // New relations
+  collections CollectionCard[]
+  favorites   CardFavorite[]
+  tracking    CardTracking[]
+  purchases   Purchase[]
+  tradeCards  TradeCard[]
+  cartItems   CartItem[]
+
+  // Performance indexes for search and queries
+  @@index([player]) // Critical for player-based searches
+  @@index([team])   // Critical for team-based searches
+  @@index([brand])  // Critical for brand-based searches
+  @@index([ownerId]) // Critical for owner's cards queries
+  @@index([isForSale, price]) // Critical for marketplace queries
+  @@index([isForTrade]) // Critical for trade queries
+  @@index([createdAt]) // Critical for recent cards queries
+  @@index([year, brand]) // Composite index for year + brand filtering
+  @@index([player, team, year]) // Composite index for specific card searches
+}
+
+enum CardCondition {
+  POOR
+  FAIR
+  GOOD
+  VERY_GOOD
+  EXCELLENT
+  NEAR_MINT
+  MINT
+}
+
+enum CardRarity {
+  COMMON
+  UNCOMMON
+  RARE
+  ULTRA_RARE
+  SECRET_RARE
+  LEGENDARY
+}
+
+model Collection {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  isPublic    Boolean  @default(false)
+  isShared    Boolean  @default(false)
+  imageUrl    String?
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  cards       CollectionCard[]
+  sharedWith  CollectionShare[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([ownerId])
+}
+
+model CollectionCard {
+  id           String     @id @default(cuid())
+  collectionId String
+  cardId       String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  card         Card       @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  addedAt      DateTime   @default(now())
+  notes        String?
+
+  @@unique([collectionId, cardId])
+  @@index([collectionId])
+  @@index([cardId])
+}
+
+model CollectionShare {
+  id           String     @id @default(cuid())
+  collectionId String
+  userId       String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  canEdit      Boolean    @default(false)
+  sharedAt     DateTime   @default(now())
+
+  @@unique([collectionId, userId])
+  @@index([collectionId])
+  @@index([userId])
+}
+
+model UserFollow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+model CardFavorite {
+  id        String   @id @default(cuid())
+  userId    String
+  cardId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card      Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, cardId])
+  @@index([userId])
+  @@index([cardId])
+}
+
+model CardTracking {
+  id              String   @id @default(cuid())
+  userId          String
+  cardId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card            Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  targetPrice     Float?   // User wants to be notified when price drops to this
+  notifyOnSale    Boolean  @default(true)
+  notifyOnPriceChange Boolean @default(true)
+  createdAt       DateTime @default(now())
+  lastNotified    DateTime?
+
+  @@unique([userId, cardId])
+  @@index([userId])
+  @@index([cardId])
+}
+
+model Purchase {
+  id          String        @id @default(cuid())
+  buyerId     String
+  sellerId    String
+  cardId      String
+  buyer       User          @relation(fields: [buyerId], references: [id])
+  seller      User          @relation("Seller", fields: [sellerId], references: [id])
+  card        Card          @relation(fields: [cardId], references: [id])
+  price       Float
+  status      PurchaseStatus
+  paymentMethod String?
+  shippingAddress Json?
+  trackingNumber String?
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  completedAt DateTime?
+
+  @@index([buyerId])
+  @@index([sellerId])
+  @@index([cardId])
+  @@index([status])
+  @@index([createdAt]) // Critical for purchase history sorting
+  @@index([buyerId, createdAt]) // Composite index for user's purchase history
+  @@index([sellerId, createdAt]) // Composite index for user's sales history
+  @@index([status, createdAt]) // Composite index for status-based queries with sorting
+}
+
+enum PurchaseStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+model Trade {
+  id              String      @id @default(cuid())
+  initiatorId     String
+  recipientId     String
+  initiator       User        @relation("TradeInitiator", fields: [initiatorId], references: [id])
+  recipient       User        @relation("TradeRecipient", fields: [recipientId], references: [id])
+  status          TradeStatus @default(PENDING)
+  message         String?
+  responseMessage String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  completedAt     DateTime?
+  expiresAt       DateTime?   // Trades can expire after a certain time
+  
+  // Cards involved in the trade
+  cards           TradeCard[]
+
+  @@index([initiatorId])
+  @@index([recipientId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([status, createdAt])
+}
+
+model TradeCard {
+  id        String   @id @default(cuid())
+  tradeId   String
+  cardId    String
+  isOffered Boolean  // true if this card is being offered, false if requested
+  trade     Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  card      Card     @relation(fields: [cardId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([tradeId, cardId])
+  @@index([tradeId])
+  @@index([cardId])
+}
+
+enum TradeStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  COMPLETED
+  EXPIRED
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@index([userId])
+}
+
+model CartItem {
+  id       String   @id @default(cuid())
+  cartId   String
+  cardId   String
+  cart     Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  card     Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  addedAt  DateTime @default(now())
+
+  @@unique([cartId, cardId])
+  @@index([cartId])
+  @@index([cardId])
+}
